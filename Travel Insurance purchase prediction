@@ -1,0 +1,94 @@
+
+# Travel Insurance Purchase Prediction System
+# -------------------------------------------------
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.preprocessing import StandardScaler, LabelEncoder
+from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, roc_auc_score
+from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from xgboost import XGBClassifier
+import warnings
+warnings.filterwarnings('ignore')
+
+# 1. Load Dataset (Synthetic Example)
+np.random.seed(42)
+n_samples = 1000
+data = pd.DataFrame({
+    'Age': np.random.randint(18, 70, n_samples),
+    'Employment Type': np.random.choice(['Private', 'Government', 'Self-employed'], n_samples),
+    'Annual Income': np.random.randint(20000, 150000, n_samples),
+    'Family Members': np.random.randint(1, 6, n_samples),
+    'Travel Frequency': np.random.choice(['Rarely', 'Often', 'Very Often'], n_samples),
+    'Previous Insurance': np.random.choice([0, 1], n_samples),
+    'Purchased': np.random.choice([0, 1], n_samples)
+})
+print("Sample of dataset:")
+print(data.head())
+
+# 2. Preprocessing
+categorical_cols = ['Employment Type', 'Travel Frequency']
+for col in categorical_cols:
+    le = LabelEncoder()
+    data[col] = le.fit_transform(data[col])
+
+X = data.drop('Purchased', axis=1)
+y = data['Purchased']
+
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+X_train, X_test, y_train, y_test = train_test_split(X_scaled, y, test_size=0.2, random_state=42)
+
+# 3. EDA
+plt.figure(figsize=(8,6))
+sns.heatmap(data.corr(), annot=True, cmap='coolwarm')
+plt.title('Feature Correlation Heatmap')
+plt.show()
+
+# 4. Model Building
+models = {
+    'Logistic Regression': LogisticRegression(),
+    'Random Forest': RandomForestClassifier(random_state=42),
+    'XGBoost': XGBClassifier(use_label_encoder=False, eval_metric='logloss')
+}
+
+results = {}
+for name, model in models.items():
+    model.fit(X_train, y_train)
+    y_pred = model.predict(X_test)
+    results[name] = {
+        'Accuracy': accuracy_score(y_test, y_pred),
+        'Precision': precision_score(y_test, y_pred),
+        'Recall': recall_score(y_test, y_pred),
+        'F1': f1_score(y_test, y_pred),
+        'ROC-AUC': roc_auc_score(y_test, y_pred)
+    }
+
+print("\nModel Performance:")
+print(pd.DataFrame(results).T)
+
+# 5. Hyperparameter Tuning (Random Forest)
+param_grid = {'n_estimators': [50, 100], 'max_depth': [None, 5, 10]}
+grid = GridSearchCV(RandomForestClassifier(random_state=42), param_grid, cv=3, scoring='accuracy')
+grid.fit(X_train, y_train)
+print("\nBest parameters for Random Forest:", grid.best_params_)
+
+# 6. Feature Importance
+best_rf = grid.best_estimator_
+importances = best_rf.feature_importances_
+feature_names = data.drop('Purchased', axis=1).columns
+
+plt.figure(figsize=(8,6))
+sns.barplot(x=importances, y=feature_names)
+plt.title('Feature Importance (Random Forest)')
+plt.show()
+
+# 7. Sample Prediction
+sample_input = np.array([[30, 1, 50000, 3, 2, 1]])  # Example input
+sample_scaled = scaler.transform(sample_input)
+prediction = best_rf.predict(sample_scaled)
+print("\nSample Prediction (1=Purchased, 0=Not Purchased):", prediction[0])
